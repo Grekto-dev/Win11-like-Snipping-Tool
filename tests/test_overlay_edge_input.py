@@ -50,9 +50,8 @@ class CornerInputTests(unittest.TestCase):
         self.blocker = display.Display()
         self.addCleanup(self.blocker.close)
         self.root = self.blocker.screen().root
-        for key, value in (("shape", "rectangle"), ("mode", "photo")):
-            self.addCleanup(settings.__setitem__, key, settings[key])
-            settings[key] = value
+        self.addCleanup(settings.__setitem__, "shape", settings["shape"])
+        settings["shape"] = "rectangle"
 
     def _input(self, event, point=None):
         if point is None:

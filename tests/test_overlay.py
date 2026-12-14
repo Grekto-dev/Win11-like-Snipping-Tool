@@ -27,11 +27,11 @@ class OverlayTests(unittest.TestCase):
         theme.apply()
 
     def make(self, mode="photo", shape="rectangle", scale=1):
-        settings["mode"], settings["shape"] = mode, shape
+        settings["shape"] = shape
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 500)
         surf.set_device_scale(scale, scale)
         self.results = []
-        ov = Overlay(surf, lambda k, p: self.results.append((k, p)))
+        ov = Overlay(surf, lambda k, p: self.results.append((k, p)), mode=mode)
         ov.show_all()
         pump(.3)
         self.addCleanup(lambda: ov.destroy() if ov.get_window() else None)
@@ -50,6 +50,27 @@ class OverlayTests(unittest.TestCase):
         self.assertEqual((ov.bar.get_size_request()), (overlay_bar.MAIN_W, overlay_bar.MAIN_H))
         self.assertEqual(ov.bar.get_margin_top(), overlay_bar.TOP)
         self.assertEqual(ov.bar.get_margin_start(), (800 - overlay_bar.MAIN_W) // 2) if ov._mon[2] == 800 else None
+
+    def test_selecting_recording_unchecks_photo_and_keeps_one_indicator(self):
+        ov = self.make()
+        for button, mode in ((ov.btn_video, "video"), (ov.btn_video, "video"),
+                             (ov.btn_photo, "photo"), (ov.btn_photo, "photo")):
+            with self.subTest(mode=mode):
+                button.clicked()
+                self.assertEqual(ov.mode, mode)
+                self.assertEqual((ov.btn_photo.get_active(), ov.btn_video.get_active()),
+                                 (mode == "photo", mode == "video"))
+                self.assertEqual((ov.btn_photo.ind.get_opacity(), ov.btn_video.ind.get_opacity()),
+                                 (float(mode == "photo"), float(mode == "video")))
+
+    def test_opening_capture_ignores_the_old_saved_video_mode(self):
+        with patch.dict(settings.data, {"mode": "video"}):
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 500)
+            ov = Overlay(surface, lambda *_: None)
+            self.addCleanup(ov.destroy)
+            self.assertEqual(ov.mode, "photo")
+            self.assertTrue(ov.btn_photo.get_active())
+            self.assertFalse(ov.btn_video.get_active())
 
     def test_fullscreen_highlights_only_the_monitor_under_the_pointer(self):
         monitors = [(0, 0, 300, 500), (300, 100, 500, 400)]

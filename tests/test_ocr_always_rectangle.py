@@ -46,16 +46,16 @@ class OcrAlwaysRectangleTests(unittest.TestCase):
         theme.apply()
 
     def setUp(self):
-        self.saved = {k: settings[k] for k in ("mode", "shape", "ocr_auto_copy", "ocr_remove_breaks")}
+        self.saved = {k: settings[k] for k in ("shape", "ocr_auto_copy", "ocr_remove_breaks")}
         settings["ocr_auto_copy"] = settings["ocr_remove_breaks"] = False
         self.addCleanup(lambda: [settings.__setitem__(k, v) for k, v in self.saved.items()])
         self.results = []
 
     def make(self, tool="ocr", shape="rectangle", mode="photo"):
-        settings["mode"], settings["shape"] = mode, shape
+        settings["shape"] = shape
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 500)
         cr = cairo.Context(surf); cr.set_source_rgb(1, 1, 1); cr.paint()
-        ov = Overlay(surf, lambda k, p: self.results.append((k, p)), tool)
+        ov = Overlay(surf, lambda k, p: self.results.append((k, p)), tool, mode=mode)
         ov.show_all()
         pump(.3)
         self.addCleanup(lambda: ov.destroy() if ov.get_window() else None)
@@ -122,7 +122,7 @@ class OcrAlwaysRectangleTests(unittest.TestCase):
         ov = self.make("ocr", "window", mode="video")
         self.scan(ov)
         self.assertEqual((ov.ts.phase, ov.ts.rect), ("ready", (10, 10, 300, 200)))
-        self.assertEqual((settings["mode"], settings["shape"]), ("video", "window"))
+        self.assertEqual((ov.mode, settings["shape"]), ("video", "window"))
 
     def test_other_tools_still_follow_the_saved_mode(self):
         for tool in ("snip", "color"):
@@ -151,7 +151,7 @@ class OcrAlwaysRectangleRealInputTests(unittest.TestCase):
     def setUp(self):
         from captura import config
         self.config = config
-        self.saved = {k: settings[k] for k in ("mode", "shape", "ocr_auto_copy", "ocr_remove_breaks")}
+        self.saved = {k: settings[k] for k in ("shape", "ocr_auto_copy", "ocr_remove_breaks")}
         settings["ocr_auto_copy"] = settings["ocr_remove_breaks"] = False
         self.addCleanup(lambda: [settings.__setitem__(k, v) for k, v in self.saved.items()])
         self.conn = xdisplay.Display()
@@ -164,7 +164,7 @@ class OcrAlwaysRectangleRealInputTests(unittest.TestCase):
         self.results = []
 
     def overlay(self, tool, shape):
-        settings["mode"], settings["shape"] = "photo", shape
+        settings["shape"] = shape
         screen = Gdk.Screen.get_default()
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, screen.get_width(), screen.get_height())
         cr = cairo.Context(surf); cr.set_source_rgb(1, 1, 1); cr.paint()

@@ -43,14 +43,14 @@ def blank_cursor(display):
 class Overlay(Gtk.Window):
     """Emite `on_result(kind, payload)`; kind ∈ image | video | ocr | color | cancel."""
 
-    def __init__(self, surface, on_result, tool="snip"):
+    def __init__(self, surface, on_result, tool="snip", *, mode="photo"):
         super().__init__(type=Gtk.WindowType.POPUP)
         self.surface = surface
         self.W, self.H = grab.logical_size(surface)
         self.on_result = on_result
         self.tool = tool                       # snip | ocr | color
         self.shape = self._effective_shape()
-        self.mode = settings["mode"]
+        self.mode = mode
         self._done = False
         self._grab_tries = 0
         self.sel = None                        # (x0, y0, x1, y1) normalizado
@@ -109,7 +109,7 @@ class Overlay(Gtk.Window):
     def build_toolbar(self, overlay):
         handlers = dict(mode=self.set_mode, shape_menu=self.show_shape_menu, markup=self._toggle_markup,
                         tool=self._tool_clicked, close=lambda: self.finish("cancel", None), start=self._start_clicked)
-        self.bar = bar = SnipBar(handlers)
+        self.bar = bar = SnipBar(handlers, mode=self.mode)
         bar.add_events(Gdk.EventMask.ENTER_NOTIFY_MASK | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         bar.connect("enter-notify-event", lambda *a: self.update_cursor())      # sobre a barra o ponteiro é sempre a seta
         bar.connect("leave-notify-event", lambda *a: self.update_cursor())
@@ -191,10 +191,11 @@ class Overlay(Gtk.Window):
 
     # ------------------------------------------------------------- estados
     def set_mode(self, mode):
+        changed = self.mode != mode
         self.mode = mode
-        settings["mode"] = mode
         self.bar.set_mode(mode)
-        self.clear_selection()
+        if changed:
+            self.clear_selection()
 
     def set_shape(self, shape):
         self.shape = shape

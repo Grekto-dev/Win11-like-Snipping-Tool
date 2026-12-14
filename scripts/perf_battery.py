@@ -482,8 +482,8 @@ def g_fuzz():
     ws = words_grid(10)
     for tool in ("snip", "ocr", "color"):
         for shape in ("rectangle", "freeform", "window", "fullscreen"):
-            settings["shape"], settings["mode"] = shape, rnd.choice(["photo", "video"])
-            ov = Overlay(solid(1440, 900), lambda k, p: None, tool)
+            settings["shape"] = shape
+            ov = Overlay(solid(1440, 900), lambda k, p: None, tool, mode=rnd.choice(["photo", "video"]))
             ov.show_all()
             pump(.05)
             with patch("captura.overlay_text.textlayer.ocr_surface", return_value=ws), \

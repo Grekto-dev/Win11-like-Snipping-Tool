@@ -34,10 +34,10 @@ class OverlayTextTests(unittest.TestCase):
         theme.apply()
 
     def setUp(self):
-        self.saved = {k: settings[k] for k in ("mode", "shape", "ocr_auto_copy", "ocr_remove_breaks")}
+        self.saved = {k: settings[k] for k in ("shape", "ocr_auto_copy", "ocr_remove_breaks")}
         for k in ("ocr_auto_copy", "ocr_remove_breaks"):
             settings[k] = False
-        settings["mode"], settings["shape"] = "photo", "rectangle"
+        settings["shape"] = "rectangle"
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 500)
         cr = cairo.Context(surf); cr.set_source_rgb(1, 1, 1); cr.paint()
         self.results = []

@@ -31,7 +31,7 @@ class CursorTests(unittest.TestCase):
         theme.apply()
 
     def make(self, tool, shape="rectangle"):
-        settings["mode"], settings["shape"] = "photo", shape
+        settings["shape"] = shape
         surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 800, 500)
         self.results = []
         ov = Overlay(surf, lambda k, p: self.results.append((k, p)), tool)
@@ -192,7 +192,7 @@ class RealPointerTests(unittest.TestCase):
         pump(.25)
 
     def make(self, shape):
-        settings["mode"], settings["shape"] = "photo", shape
+        settings["shape"] = shape
         screen = Gdk.Screen.get_default()          # a barra é centrada no monitor: o overlay precisa cobri-lo, como na captura real
         ov = Overlay(cairo.ImageSurface(cairo.FORMAT_ARGB32, screen.get_width(), screen.get_height()), lambda k, p: None, "snip")
         ov.show_all()

@@ -290,8 +290,7 @@ class CapturaApp(Gtk.Application):
         elif "color" in opts:
             self.start_capture("color", 0)
         elif "record" in opts:
-            settings["mode"] = "video"
-            self.start_capture("snip", 0)
+            self.start_capture("snip", 0, mode="video")
         elif "fullscreen" in opts:
             settings["shape"] = "fullscreen"
             self.start_capture("snip", 0)
@@ -325,7 +324,7 @@ class CapturaApp(Gtk.Application):
             w.queue_draw()
 
     # ------------------------------------------------------------ captura
-    def start_capture(self, tool="snip", delay=0, from_app=False):
+    def start_capture(self, tool="snip", delay=0, from_app=False, *, mode="photo"):
         if self.capturing or self.recorder is not None:
             return
         self.capturing = True
@@ -336,12 +335,12 @@ class CapturaApp(Gtk.Application):
         for w in self._hidden:
             w.hide()
         if delay and tool == "snip":
-            GLib.timeout_add(150, lambda: (CountdownWindow(delay, lambda: self._grab_and_show(tool)), False)[1])
+            GLib.timeout_add(150, lambda: (CountdownWindow(delay, lambda: self._grab_and_show(tool, mode)), False)[1])
         else:
             # dá tempo para a animação de fechar a janela terminar antes de congelar a tela
-            GLib.timeout_add(480 if self._hidden else 80, lambda: (self._grab_and_show(tool), False)[1])
+            GLib.timeout_add(480 if self._hidden else 80, lambda: (self._grab_and_show(tool, mode), False)[1])
 
-    def _grab_and_show(self, tool):
+    def _grab_and_show(self, tool, mode):
         try:
             surf = grab.grab_screen()
         except Exception as e:
@@ -350,7 +349,7 @@ class CapturaApp(Gtk.Application):
             self._restore_windows()
             self._release()
             return
-        self.overlay = Overlay(surf, lambda kind, payload: self._on_overlay(kind, payload, surf), tool)
+        self.overlay = Overlay(surf, lambda kind, payload: self._on_overlay(kind, payload, surf), tool, mode=mode)
         self.overlay.present_grabbed()
 
     def _restore_rec_windows(self):

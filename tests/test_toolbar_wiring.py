@@ -36,23 +36,27 @@ class ToolbarWiringTests(unittest.TestCase):
     def test_new_button_starts_a_capture_from_the_app(self):
         with patch.object(self.app, "start_capture", create=True) as sc:
             self.w.btn_new.clicked()
-        sc.assert_called_once_with("snip", settings["delay"], from_app=True)
+        sc.assert_called_once_with("snip", settings["delay"], from_app=True, mode="photo")
 
     def test_empty_state_ocr_button_starts_text_capture(self):
         with patch.object(self.app, "start_capture", create=True) as sc:
             self.w.btn_ocr_empty.clicked()
         sc.assert_called_once_with("ocr", settings["delay"], from_app=True)
 
-    def test_photo_video_toggle_switches_the_mode_setting(self):
-        old = settings["mode"]
-        self.addCleanup(lambda: settings.__setitem__("mode", old))
+    def test_recording_selected_in_the_editor_is_passed_to_new(self):
         self.w.b_video.clicked()
-        self.assertEqual(settings["mode"], "video")
         self.assertTrue(self.w.b_video.get_active())
         self.assertFalse(self.w.b_photo.get_active())
-        self.w.b_photo.clicked()
-        self.assertEqual(settings["mode"], "photo")
-        self.assertTrue(self.w.b_photo.get_active())
+        with patch.object(self.app, "start_capture", create=True) as sc:
+            self.w.btn_new.clicked()
+        sc.assert_called_once_with("snip", settings["delay"], from_app=True, mode="video")
+
+    def test_new_editor_starts_in_photo_even_after_selecting_video(self):
+        self.w.b_video.clicked()
+        other = EditorWindow(self.app)
+        self.addCleanup(other.destroy)
+        self.assertTrue(other.b_photo.get_active())
+        self.assertFalse(other.b_video.get_active())
 
     def test_shape_and_delay_buttons_open_their_menus(self):
         import time

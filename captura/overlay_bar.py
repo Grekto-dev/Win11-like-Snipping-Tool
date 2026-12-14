@@ -50,7 +50,7 @@ def _btn(css, w, h):
 
 
 class SnipBar(Gtk.EventBox):
-    def __init__(self, handlers):
+    def __init__(self, handlers, mode="photo"):
         super().__init__()
         self.h = handlers
         self.set_visible_window(True)
@@ -64,7 +64,7 @@ class SnipBar(Gtk.EventBox):
         self.rec = Gtk.Fixed()
         self.fx.put(self.main, 0, 0)
         self.fx.put(self.rec, 0, 0)
-        self._build_main()
+        self._build_main(mode)
         self._build_rec()
         self.show_main()
 
@@ -99,13 +99,13 @@ class SnipBar(Gtk.EventBox):
         b.set_tooltip_text(tip)
         b.get_accessible().set_name(tip)
         b.connect("toggled", lambda x: ind.set_opacity(1.0 if x.get_active() else 0.0))
-        b.connect("clicked", lambda x: on() if x.get_active() else x.set_active(True))
+        b.mode_click_id = b.connect("clicked", lambda _b: on())
         self.main.put(b, box[0], BTN_Y)
         return b
 
-    def _build_main(self):
+    def _build_main(self, mode):
         h = self.h
-        video = settings["mode"] == "video"
+        video = mode == "video"
         self.btn_photo = self._seg("camera", "Captura de tela", PHOTO, not video, lambda: h["mode"]("photo"))
         self.btn_video = self._seg("video", "Gravação de tela", VIDEO, video, lambda: h["mode"]("video"))
         self.shape_btn = _btn([], SHAPE[1], BTN_H)
@@ -203,7 +203,9 @@ class SnipBar(Gtk.EventBox):
     def set_mode(self, mode):
         for b, m in ((self.btn_photo, "photo"), (self.btn_video, "video")):
             if b.get_active() != (m == mode):
-                b.set_active(m == mode)
+                # Gtk.ToggleButton.set_active() também emite clicked, não só toggled.
+                with b.handler_block(b.mode_click_id):
+                    b.set_active(m == mode)
         self.btn_markup.set_sensitive(mode != "video")
 
     def set_tool(self, tool):

@@ -179,7 +179,7 @@ class EditorWindow(Gtk.ApplicationWindow):
         self.refresh_capture_icons()
         self.refresh_tool_icons()
         self.btn_hl.connect("toggled", lambda *_: self.refresh_tool_icons())
-        self.btn_new.connect("clicked", lambda *_: self.app.start_capture(self.app_tool_for_new(), settings["delay"], from_app=True))
+        self.btn_new.connect("clicked", self._start_from_toolbar)
         self.btn_ocr_empty.connect("clicked", lambda *_: self.app.start_capture("ocr", settings["delay"], from_app=True))
         self.b_photo.connect("clicked", lambda b: self.set_mode("photo"))
         self.b_video.connect("clicked", lambda b: self.set_mode("video"))
@@ -203,15 +203,15 @@ class EditorWindow(Gtk.ApplicationWindow):
         return bg
 
     # --------------------------------------------------------------- estado
-    def app_tool_for_new(self):
-        return "snip"
+    def _start_from_toolbar(self, _button):
+        mode = "video" if self.b_video.get_active() else "photo"
+        self.app.start_capture("snip", settings["delay"], from_app=True, mode=mode)
 
     def set_mode(self, mode):
         if getattr(self, "_mode_busy", False):         # set_active() também emite "clicked": evita recursão
             return
         self._mode_busy = True
         try:
-            settings["mode"] = mode
             for b, m in ((self.b_photo, "photo"), (self.b_video, "video")):
                 if b.get_active() != (m == mode):
                     b.set_active(m == mode)

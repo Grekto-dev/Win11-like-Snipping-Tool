@@ -64,7 +64,7 @@ class QrOverlayTests(unittest.TestCase):
         theme.apply()
 
     def make(self, surf):
-        settings["mode"], settings["shape"] = "photo", "rectangle"
+        settings["shape"] = "rectangle"
         self.results = []
         ov = Overlay(surf, lambda k, p: self.results.append((k, p)), "ocr")
         ov.show_all(); pump(.3)

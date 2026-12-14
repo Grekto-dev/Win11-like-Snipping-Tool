@@ -55,7 +55,6 @@ DEFAULTS = {
     # Estado da interface
     "shape": "rectangle",               # chave em SHAPES
     "delay": 0,                         # 0 | 3 | 5 | 10
-    "mode": "photo",                    # photo | video
     "quick_markup": False,              # Marcação rápida (Ctrl+E)
     "infobar_dismissed": False,
     "pen_color": "#e61b1b", "pen_size": 4,

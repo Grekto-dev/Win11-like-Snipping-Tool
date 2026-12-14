@@ -189,7 +189,7 @@ def build_toolbar(win, shapes, delays):
         ov.add_overlay(bar_ind)
         ov.set_overlay_pass_through(bar_ind, True)      # os filhos do botão não podem engolir o clique
         b.connect("toggled", lambda x, ind=bar_ind: ind.set_opacity(1.0 if x.get_active() else 0.0))
-    (win.b_video if settings["mode"] == "video" else win.b_photo).set_active(True)
+    win.b_photo.set_active(True)
     put(left, win.b_photo, *M.PHOTO["tile"][:2], origin=o)
     put(left, win.b_video, *M.VIDEO["tile"][:2], origin=o)
 
