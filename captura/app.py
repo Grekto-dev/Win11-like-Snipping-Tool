@@ -12,7 +12,7 @@ gi.require_version("Gdk", "3.0")
 import cairo
 from gi.repository import Gtk, Gdk, Gio, GLib
 
-from . import APP_ID, grab, i18n, icons, keybindings, services, theme
+from . import APP_ID, grab, i18n, icons, keybindings, services, theme, x11_grab
 from .config import settings
 from .overlay import Overlay
 from .window import EditorWindow
@@ -143,8 +143,36 @@ class RecordingBar(Gtk.Window):
         self.show_all()
         x, y, w, h = rect
         mx, my, mw, mh = grab.monitor_at(x + w // 2, y + h // 2)
-        self.move(mx + (mw - self.W) // 2, my + 13)
+        bx, by = self._bar_position(rect, (mx, my, mw, mh))
+        self.move(bx, by)
         self.timer = GLib.timeout_add(250, self.tick)
+
+    @classmethod
+    def _bar_position(cls, rect, mon):
+        """Posição padrão (topo do monitor); sem compositor X11, move para fora da área gravada se houver espaço."""
+        mx, my, mw, mh = mon
+        dx, dy = mx + (mw - cls.W) // 2, my + 13
+        if x11_grab.can_exclude_windows() or not x11_grab.rects_overlap((dx, dy, cls.W, cls.H), rect, pad=2):
+            return dx, dy
+        rx, ry, rw, rh = rect
+        gap = 8
+        cx = max(mx + 8, min(mx + mw - cls.W - 8, rx + (rw - cls.W) // 2))
+        cy = max(my + 8, min(my + mh - cls.H - 8, ry + (rh - cls.H) // 2))
+        candidates = [
+            (cx, ry - cls.H - gap),
+            (cx, ry + rh + gap),
+            (rx - cls.W - gap, cy),
+            (rx + rw + gap, cy),
+        ]
+        for px, py in candidates:
+            if mx <= px and px + cls.W <= mx + mw and my <= py and py + cls.H <= my + mh:
+                return px, py
+        for omx, omy, omw, omh in grab.monitors():
+            if (omx, omy, omw, omh) != mon:
+                ox, oy = omx + (omw - cls.W) // 2, omy + 13
+                if not x11_grab.rects_overlap((ox, oy, cls.W, cls.H), rect, pad=2):
+                    return ox, oy
+        return dx, dy
 
     def seconds(self):
         return int(self.elapsed + (0 if self.paused else time.time() - self.t_run))
@@ -521,11 +549,33 @@ class CapturaApp(Gtk.Application):
         self.rec_bar = RecordingBar(self.stop_recording, lambda: self.stop_recording(discard=True), region, on_pause=self._pause_rec)
         self._rec_begin_id = GLib.timeout_add(350, self._begin_rec)
 
+    def _excluded_bar_info(self):
+        bar = self.rec_bar
+        if bar is None:
+            return 0, None, ()
+        bar_win = bar.get_window()
+        bar_xid = bar_win.get_xid() if bar_win is not None and hasattr(bar_win, "get_xid") else 0
+        if not isinstance(bar_xid, int) or bar_xid <= 0:
+            return 0, None, ()
+        scale = grab.root_scale()
+        bx, by = bar.get_position()
+        bar_rect = (bx * scale, by * scale, bar.W * scale, bar.H * scale)
+        xids = [bar_xid]
+        out = self.rec_outline
+        out_win = out.get_window() if out is not None else None
+        out_xid = out_win.get_xid() if out_win is not None and hasattr(out_win, "get_xid") else 0
+        if isinstance(out_xid, int) and out_xid > 0:
+            xids.append(out_xid)
+        return bar_xid, bar_rect, xids
+
     def _begin_rec(self):
         self._rec_begin_id = 0
         if self.recorder is None:
             return False
         try:
+            bar_xid, bar_rect, exclude_xids = self._excluded_bar_info()
+            if bar_xid:
+                self.recorder.set_excluded_windows(bar_xid, bar_rect, exclude_xids)
             self.recorder.start()
         except Exception as error:
             r = self.recorder

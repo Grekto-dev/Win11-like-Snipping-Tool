@@ -6,6 +6,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 
 import gi
@@ -13,7 +14,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 
-from . import i18n
+from . import i18n, x11_grab
 from .config import settings
 
 
@@ -457,18 +458,35 @@ class Recorder:
     (concat, sem recodificar). Nada falha em silêncio: `stop()` devolve False e `failure` traz o motivo;
     `abort()` trata a queda do ffmpeg e devolve os trechos íntegros que sobraram."""
 
-    def __init__(self, rect, mic, system_audio, out_path):
+    def __init__(self, rect, mic, system_audio, out_path, exclude_xids=(), bar_xid=0, bar_rect=None):
         self.region = clip_region(rect, screen_size())   # None: fora da tela ou menor que 2×2 px
         self.mic = mic
         self.system_audio = system_audio
         self.path = out_path
         self.proc = None
+        self.grab_proc = None
         self.log = None
         self.current = None         # arquivo do trecho em gravação
         self.parts = []             # trechos já fechados e tocáveis
         self.paused = False
         self.failure = ""           # motivo da última falha
         self._sources = (None, None)
+        self.bar_xid = bar_xid or 0
+        self.bar_rect = bar_rect
+        self.exclude_xids = tuple(x for x in exclude_xids if x)
+
+    def set_excluded_windows(self, bar_xid, bar_rect=None, exclude_xids=()):
+        """Define a barra de gravação e janelas auxiliares que devem ficar fora do vídeo capturado."""
+        self.bar_xid = bar_xid or 0
+        self.bar_rect = bar_rect
+        self.exclude_xids = tuple(x for x in exclude_xids if x)
+
+    def _use_clean_grab(self):
+        if not self.bar_xid or not x11_grab.can_exclude_windows():
+            return False
+        if self.bar_rect is not None and not x11_grab.rects_overlap(self.region, self.bar_rect, x11_grab.SHADOW_PAD):
+            return False
+        return True
 
     def _segment_path(self, n):
         root, ext = os.path.splitext(self.path)
@@ -486,9 +504,19 @@ class Recorder:
         if ffmpeg is None:
             raise RuntimeError("FFmpeg não encontrado")
         x, y, w, h = self.region
-        display = os.environ.get("DISPLAY", ":0")
-        cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "x11grab", "-framerate", "30",
-               "-draw_mouse", "1", "-video_size", f"{w}x{h}", "-i", f"{display}+{x},{y}"]
+        clean = self._use_clean_grab()
+        self.grab_proc = None
+        r_fd = w_fd = None
+        if clean:
+            r_fd, w_fd = os.pipe()
+            os.set_inheritable(r_fd, True)
+            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                   "-f", "rawvideo", "-pixel_format", "bgr0", "-video_size", f"{w}x{h}", "-framerate", "30",
+                   "-i", f"pipe:{r_fd}"]
+        else:
+            display = os.environ.get("DISPLAY", ":0")
+            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "x11grab", "-framerate", "30",
+                   "-draw_mouse", "1", "-video_size", f"{w}x{h}", "-i", f"{display}+{x},{y}"]
         use_pulse = (self.mic or self.system_audio) and any(self._sources) and _ffmpeg_has_input(ffmpeg, "pulse")
         mic_src, mon_src = self._sources if use_pulse else (None, None)
         n_audio = 0
@@ -503,46 +531,91 @@ class Recorder:
         cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p"]
         if n_audio:
             cmd += ["-c:a", "aac", "-b:a", "160k"]
-        os.makedirs(os.path.dirname(out_path), exist_ok=True)
-        cmd.append(out_path)
-        if self.log is not None:                           # pausa/retomada: o log do segmento anterior não é mais necessário
-            self.log.close()
-        self.log = tempfile.TemporaryFile()
-        self.current = out_path
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=self.log, stderr=self.log,
-                                     preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
-
-    def alive(self):
-        return self.proc is not None and self.proc.poll() is None
-
-    def _halt(self):
-        """Pede ao ffmpeg que feche o arquivo ('q'); sem resposta, SIGINT; por fim, kill. Devolve o código de saída."""
-        p = self.proc
-        if p is None:
-            return None
         try:
-            if p.poll() is None:
-                p.stdin.write(b"q")
-                p.stdin.flush()
-                p.wait(timeout=8)
-        except Exception:                                   # pipe quebrado ou ffmpeg lento demais
-            try:
-                if p.poll() is None:
-                    p.send_signal(signal.SIGINT)
-                    p.wait(timeout=5)
-            except Exception:
+            os.makedirs(os.path.dirname(out_path), exist_ok=True)
+            cmd.append(out_path)
+            if self.log is not None:                           # pausa/retomada: o log do segmento anterior não é mais necessário
+                self.log.close()
+            self.log = tempfile.TemporaryFile()
+            self.current = out_path
+            if clean:
+                ex_arg = ",".join(str(i) for i in self.exclude_xids)
+                grab_cmd = [sys.executable, x11_grab.__file__, str(x), str(y), str(w), str(h), "30", str(self.bar_xid), ex_arg]
+                self.grab_proc = subprocess.Popen(grab_cmd, stdin=subprocess.DEVNULL, stdout=w_fd, stderr=self.log,
+                                                  preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
+                os.close(w_fd)
+                w_fd = None
+                self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log,
+                                             pass_fds=(r_fd,), preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
+            else:
+                self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=self.log, stderr=self.log,
+                                             preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
+        except Exception:
+            if self.grab_proc is not None:
                 try:
-                    p.kill()
-                    p.wait(timeout=5)                       # sem wait o kill deixava um zumbi
+                    self.grab_proc.kill()
+                    self.grab_proc.wait(timeout=3)
                 except Exception:
                     pass
+                self.grab_proc = None
+            raise
         finally:
+            for fd in (w_fd, r_fd):
+                if fd is not None:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+
+    def alive(self):
+        return (self.proc is not None and self.proc.poll() is None
+                and (self.grab_proc is None or self.grab_proc.poll() is None))
+
+    def _halt(self):
+        """Pede ao ffmpeg que feche o arquivo ('q' ou SIGINT); por fim, kill. Devolve o código de saída."""
+        p = self.proc
+        if p is not None:
             try:
-                if p.stdin is not None:                     # o pipe de comandos (stdin) vazava um descritor por segmento
-                    p.stdin.close()
+                if p.poll() is None:
+                    if p.stdin is not None:
+                        p.stdin.write(b"q")
+                        p.stdin.flush()
+                        p.wait(timeout=8)
+                    else:
+                        p.send_signal(signal.SIGINT)
+                        p.wait(timeout=5)
+            except Exception:                                   # pipe quebrado ou ffmpeg lento demais
+                try:
+                    if p.poll() is None:
+                        p.send_signal(signal.SIGINT)
+                        p.wait(timeout=5)
+                except Exception:
+                    try:
+                        p.kill()
+                        p.wait(timeout=5)                       # sem wait o kill deixava um zumbi
+                    except Exception:
+                        pass
+            finally:
+                try:
+                    if p.stdin is not None:                     # o pipe de comandos (stdin) vazava um descritor por segmento
+                        p.stdin.close()
+                except Exception:
+                    pass
+        gp = self.grab_proc
+        if gp is not None:
+            try:
+                if gp.poll() is None:
+                    gp.terminate()
+                    gp.wait(timeout=3)
             except Exception:
-                pass
-        return p.returncode
+                try:
+                    if gp.poll() is None:
+                        gp.kill()
+                        gp.wait(timeout=3)
+                except Exception:
+                    pass
+            self.grab_proc = None
+        return p.returncode if p is not None else None
 
     def pause(self):
         if self.paused or not self.alive():
@@ -588,7 +661,8 @@ class Recorder:
         if self.current is None:                           # nunca foi iniciado
             self.failure = "A gravação não começou."
             return False
-        died = self.proc is not None and self.proc.poll() not in (None, 0)   # morreu sozinho (kill, erro de áudio/tela)
+        died = ((self.proc is not None and self.proc.poll() not in (None, 0))
+                or (self.grab_proc is not None and self.grab_proc.poll() not in (None, 0)))   # morreu sozinho (kill, erro de áudio/tela)
         self._halt()
         if died:
             return self._fail(self._crash_text())
