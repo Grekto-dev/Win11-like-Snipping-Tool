@@ -263,8 +263,89 @@ def external_editor():
 MIN_REC_SIDE = 2                    # lado mínimo (px) de uma região gravável; o x11grab/libx264 exigem pares ≥ 2
 
 
+_FFMPEG_INPUTS_CACHE = {}
+
+
+def _ffmpeg_candidates():
+    """Executáveis `ffmpeg` no PATH, na ordem em que aparecem (sem repetir o mesmo arquivo real)."""
+    seen = set()
+    out = []
+    for d in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        if not d:
+            continue
+        p = os.path.join(d, "ffmpeg")
+        if os.path.isdir(p) or not os.access(p, os.F_OK | os.X_OK):
+            continue
+        try:
+            real = os.path.realpath(p)
+        except OSError:
+            real = p
+        if real not in seen:
+            seen.add(real)
+            out.append(p)
+    return out
+
+
+def _ffmpeg_input_devices(path):
+    """Conjunto de dispositivos de entrada (`D`) em `ffmpeg -devices`, ou None se não der para consultar."""
+    try:
+        real = os.path.realpath(path)
+        st = os.stat(real)
+        key = (real, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+    cached = _FFMPEG_INPUTS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    try:
+        r = subprocess.run([path, "-hide_banner", "-devices"], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    inputs = set()
+    in_table = False
+    for line in r.stdout.splitlines():
+        s = line.strip()
+        if not in_table:
+            if s and set(s) == {"-"}:
+                in_table = True
+            continue
+        parts = s.split(None, 2)
+        if len(parts) >= 2 and "D" in parts[0]:
+            inputs.update(parts[1].split(","))
+    if not in_table:
+        return None
+    res = frozenset(inputs)
+    _FFMPEG_INPUTS_CACHE[key] = res
+    return res
+
+
+def _ffmpeg_has_input(path, name):
+    """True se `path` suporta o formato de entrada `name`; desconhecido → True para não quebrar mocks/wrappers."""
+    if not path:
+        return False
+    inputs = _ffmpeg_input_devices(path)
+    return True if inputs is None else name in inputs
+
+
 def ffmpeg_path():
-    return shutil.which("ffmpeg")
+    candidates = _ffmpeg_candidates()
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    with_x11 = None
+    for p in candidates:
+        inputs = _ffmpeg_input_devices(p)
+        if inputs is None:
+            continue
+        if "x11grab" in inputs:
+            if "pulse" in inputs:
+                return p
+            if with_x11 is None:
+                with_x11 = p
+    return with_x11 or candidates[0]
 
 
 def pulse_sources():
@@ -282,7 +363,13 @@ def pulse_sources():
 
 def missing_audio(mic, system_audio):
     """Áudios pedidos sem fonte disponível (rótulos para o aviso). Lista vazia = nada faltando."""
-    mic_src, mon_src = pulse_sources() if (mic or system_audio) else (None, None)
+    if not (mic or system_audio):
+        return []
+    ff = ffmpeg_path()
+    if ff and not _ffmpeg_has_input(ff, "pulse"):
+        mic_src = mon_src = None
+    else:
+        mic_src, mon_src = pulse_sources()
     out = []
     if mic and not mic_src:
         out.append("microfone")
@@ -402,7 +489,8 @@ class Recorder:
         display = os.environ.get("DISPLAY", ":0")
         cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "x11grab", "-framerate", "30",
                "-draw_mouse", "1", "-video_size", f"{w}x{h}", "-i", f"{display}+{x},{y}"]
-        mic_src, mon_src = self._sources
+        use_pulse = (self.mic or self.system_audio) and any(self._sources) and _ffmpeg_has_input(ffmpeg, "pulse")
+        mic_src, mon_src = self._sources if use_pulse else (None, None)
         n_audio = 0
         if self.mic and mic_src:
             cmd += ["-f", "pulse", "-i", mic_src]

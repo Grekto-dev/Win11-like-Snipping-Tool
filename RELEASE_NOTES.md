@@ -1,18 +1,18 @@
-# Win11-like Snipping Tool for Linux 1.2.2
+# Win11-like Snipping Tool for Linux 1.2.3
 
-## Fixed: screenshot and recording modes
+## Fixed: screen recording with custom or static FFmpeg builds
 
-- The overlay now highlights only the active mode. Switching to **Screen recording** clears the **Screenshot** highlight, and switching back clears the recording highlight.
-- Capture shortcuts and `captura --capture` open in **Screenshot** mode, even if the last session was a recording. You can still select recording explicitly in the app or open it with `captura --record`.
+- When multiple `ffmpeg` binaries exist in `PATH` (for example, a static build without PulseAudio in `~/.local/bin/ffmpeg` ahead of `/usr/bin/ffmpeg`), screen recording now prefers an `ffmpeg` build that supports both `x11grab` and `pulse` audio input instead of failing with `Unknown input format: 'pulse'`.
+- If the only `ffmpeg` available on the system was built without `pulse` support, recording with microphone or system audio enabled warns about the unavailable audio input and falls back cleanly to video-only recording.
 
 ## Install or update
 
 ```bash
-sudo apt install ./captura_1.2.2_all.deb
+sudo apt install ./captura_1.2.3_all.deb
 ```
 
 Verify the download with:
 
 ```bash
-sha256sum -c captura_1.2.2_all.deb.sha256
+sha256sum -c captura_1.2.3_all.deb.sha256
 ```
