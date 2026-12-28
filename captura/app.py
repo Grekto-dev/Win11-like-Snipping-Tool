@@ -12,7 +12,7 @@ gi.require_version("Gdk", "3.0")
 import cairo
 from gi.repository import Gtk, Gdk, Gio, GLib
 
-from . import APP_ID, grab, i18n, icons, keybindings, services, theme, x11_grab
+from . import APP_ID, grab, hotkey, i18n, icons, keybindings, services, theme, x11_grab
 from .config import settings
 from .overlay import Overlay
 from .window import EditorWindow
@@ -303,6 +303,10 @@ class CapturaApp(Gtk.Application):
             keybindings.ensure_snip_binding(cmd)
         except Exception as e:
             print("atalho global não configurado:", e)
+        try:
+            hotkey.ensure_running()
+        except Exception as e:
+            print("atalho com menus abertos indisponível:", e)
 
     def do_command_line(self, cl):
         opts = cl.get_options_dict().end().unpack()

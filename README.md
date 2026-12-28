@@ -68,6 +68,8 @@ captura --background    # stay resident without a window
 captura --version
 ```
 
+**Open menus.** A menu usually holds the keyboard, so desktop shortcuts do not reach the app. On Cinnamon, a small background process (started at login; you can disable it in *Startup Applications*) listens for your Snipping Tool shortcuts and acts only while a menu is open. Firefox is the exception: its menus close the moment a desktop shortcut fires, so use the delayed capture (main window → *Delay*) and open the menu during the countdown.
+
 Turn on *Settings → Use the Print Screen key to open Snipping Tool* to bind `captura --snip` to Print Screen (Cinnamon custom keybinding).
 
 Settings are stored in `~/.config/captura/`. Set `CAPTURA_LANG` (for example `CAPTURA_LANG=pt-BR`) to override the interface language for a single run.

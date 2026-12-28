@@ -308,7 +308,7 @@ class RealCaptureTests(_Base):
     def test_stop_before_first_frame_reports_a_clear_reason(self):
         r = self.rec((0, 0, 160, 120))
         r.start()
-        time.sleep(.2)
+        time.sleep(0.02)                 # antes do primeiro quadro (o ffmpeg leva ~0,1 s ou mais para entregá-lo)
         self.assertFalse(r.stop())
         self.assertIn("curta demais", r.failure)
         self.assertEqual(os.listdir(self.dir), [])

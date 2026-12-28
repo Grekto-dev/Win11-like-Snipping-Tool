@@ -6,7 +6,7 @@ gi.require_version("Gdk", "3.0")
 import cairo
 from gi.repository import Gtk, Gdk, GLib
 
-from . import grab, icons, menus, theme
+from . import grab, icons, menus, theme, x11_menu
 from .overlay_bar import BTN_Y, MAIN_W, REC_W, SHAPE as _SHAPE, SnipBar, TOP
 from .config import SHAPES, settings
 from . import overlay_text as OT
@@ -53,6 +53,7 @@ class Overlay(Gtk.Window):
         self.mode = mode
         self._done = False
         self._grab_tries = 0
+        self._menu_escapes = self._menu_waits = 0
         self.sel = None                        # (x0, y0, x1, y1) normalizado
         self.anchor = None
         self.free_pts = []
@@ -154,6 +155,7 @@ class Overlay(Gtk.Window):
 
     def _menu_closed(self):
         self._grab_tries = 0
+        self._menu_escapes = self._menu_waits = 0
         GLib.idle_add(self._grab)
 
     def _bar_x(self, width):
@@ -801,10 +803,30 @@ class Overlay(Gtk.Window):
             return False
         seat = self.display.get_default_seat()
         st = seat.grab(win, Gdk.SeatCapabilities.ALL, True, None, None, None)      # sem cursor de grab: o cursor da janela (mutável) vale
+        if st == Gdk.GrabStatus.ALREADY_GRABBED and self._close_foreign_menu():
+            return False
         if st != Gdk.GrabStatus.SUCCESS and self._grab_tries < 20:
             self._grab_tries += 1
             GLib.timeout_add(30, self._grab)
         return False
+
+    def _close_foreign_menu(self):
+        """Um menu de outro programa prende teclado e mouse. A tela já foi congelada com ele visível: fecha-o com
+        Esc (um por nível de submenu) e tenta de novo. False se não há menu ou as tentativas acabaram."""
+        if self._menu_escapes >= 6 or not x11_menu.menu_open():
+            return False
+        pointer = self.display.get_default_seat().get_pointer()
+        held = self.get_screen().get_root_window().get_device_position(pointer)[3]
+        modifiers = (Gdk.ModifierType.SHIFT_MASK | Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK
+                     | Gdk.ModifierType.MOD4_MASK)
+        if held & modifiers and self._menu_waits < 40:
+            self._menu_waits += 1                           # Esc com Ctrl/Super ainda pressionado seria outro atalho
+        elif x11_menu.press_escape():
+            self._menu_escapes += 1
+        else:
+            return False
+        GLib.timeout_add(60, self._grab)
+        return True
 
     def finish(self, kind, payload):
         if self._done:

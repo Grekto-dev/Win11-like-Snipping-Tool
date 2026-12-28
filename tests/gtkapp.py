@@ -2,6 +2,7 @@
 import atexit
 import os
 os.environ.setdefault("CAPTURA_NO_ANIM", "1")
+os.environ.setdefault("CAPTURA_NO_HOTKEY", "1")    # os testes não iniciam o vigia nem escrevem autostart
 os.environ.setdefault("CAPTURA_LANG", "pt-BR")      # os testes comparam textos em português; o padrão do app é inglês
 import uuid
 import gi

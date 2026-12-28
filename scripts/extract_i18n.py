@@ -19,7 +19,8 @@ PT = re.compile(r"[À-ÿ]|\b(de|da|do|para|com|em|as|os|uma?|que|não|Abrir|Copi
 NOT_UI = {"Capturas de Tela", "Gravações de Tela", "captura --snip", "Noto Color Emoji ", "Selawik ", "atalho global não configurado:",
           "falha ao salvar automaticamente:", "não foi possível copiar a gravação:", "notificação indisponível:", "falha ao configurar a tecla Imprimir tela:",
           "ToolFlyout supports pen and hl; shapes use shape_bar.ShapeConfig",
-          "Source Output #", "Enter command:", "Command reply for "}
+          "Source Output #", "Enter command:", "Command reply for ",
+          "atalho com menus abertos indisponível:"}
 IGNORE_WORDS = {"Pango", "Gtk", "Gdk", "Wnck", "Sans", "Selawik", "Semibold", "Print", "Notify", "Pinta", "Krita", "Drawing", "Noto Color Emoji",
                 "PNG", "JPEG", "BMP", "Emoji"}
 
@@ -43,7 +44,7 @@ def candidates():
     out = {}
     FR = FRAGMENTS
     for f in sorted(glob.glob(os.path.join(ROOT, "captura", "*.py"))):
-        if f.endswith(("i18n.py", "theme.py", "icons.py")):
+        if f.endswith(("i18n.py", "theme.py", "icons.py", "hotkey.py", "x11_menu.py")):     # sem textos de interface
             continue
         tree = ast.parse(open(f, encoding="utf-8").read())
         ds = docstrings(tree)

@@ -21,6 +21,8 @@ install -m 0755 bin/captura "$LIB/bin/captura"
 ln -s ../lib/$PKG/bin/captura "$ROOT/usr/bin/captura"
 install -m 0644 captura/data/icons/captura.svg "$ROOT/usr/share/icons/hicolor/scalable/apps/captura.svg"
 install -m 0644 data/captura.desktop "$ROOT/usr/share/applications/captura.desktop"
+install -d "$ROOT/etc/xdg/autostart"
+install -m 0644 data/captura-hotkey.desktop "$ROOT/etc/xdg/autostart/captura-hotkey.desktop"
 install -m 0644 README.md THIRD_PARTY_NOTICES.md "$ROOT/usr/share/doc/$PKG/"
 install -d "$ROOT/usr/share/doc/$PKG/third_party"
 install -m 0644 third_party/LICENSE-*.txt "$ROOT/usr/share/doc/$PKG/third_party/"
@@ -63,7 +65,7 @@ Version: $VERSION
 Section: graphics
 Priority: optional
 Architecture: all
-Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, gir1.2-pango-1.0, gir1.2-wnck-3.0, gir1.2-notify-0.7, librsvg2-common, xdg-utils
+Depends: python3 (>= 3.10), python3-gi, python3-gi-cairo, python3-cairo, gir1.2-gtk-3.0, gir1.2-gdkpixbuf-2.0, gir1.2-pango-1.0, gir1.2-wnck-3.0, gir1.2-notify-0.7, librsvg2-common, libx11-6, libxi6, libxtst6, xdg-utils
 Recommends: tesseract-ocr, tesseract-ocr-eng, ffmpeg, libzbar0, pulseaudio-utils, xdg-user-dirs
 Suggests: tesseract-ocr-por, tesseract-ocr-spa, tesseract-ocr-fra, tesseract-ocr-ita, tesseract-ocr-chi-sim, tesseract-ocr-jpn
 Installed-Size: $SIZE

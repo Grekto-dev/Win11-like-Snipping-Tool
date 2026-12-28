@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Snipping Tool: shortcut with open menus
+Name[pt_BR]=Ferramenta de Captura: atalho com menus abertos
+Comment=Lets the capture shortcuts work while another application has a menu open
+Comment[pt_BR]=Faz os atalhos de captura funcionarem com um menu aberto em outro programa
+Exec=/usr/bin/python3 -s /usr/lib/captura/captura/hotkey.py
+Icon=captura
+Terminal=false
+NoDisplay=false
+OnlyShowIn=X-Cinnamon;

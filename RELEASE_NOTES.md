@@ -9,6 +9,7 @@
 
 ## Fixed
 
+- The capture shortcuts now work while another application has a menu open (tested with GTK, Qt and Chrome menus). The screen is captured with the menu on it, then the menu is closed with Esc so that you can select. A small background process (`captura-hotkey`, started at login on Cinnamon, listed in Startup Applications) provides this: it only acts when a capture shortcut is pressed while a menu is open, and it does not record or forward keys.
 - With no microphone connected, PipeWire reports the speaker monitor as the default source. It is no longer treated as a microphone, so "microphone" can no longer record the computer's audio. The button is disabled instead.
 - Recordings with audio now lose less of the video at the start.
 
