@@ -67,6 +67,7 @@ class X11GrabSelectionTests(unittest.TestCase):
             out = os.path.join(d, "clip.mp4")
             before = _fd_count()
             with patch("captura.services.screen_size", return_value=(1920, 1080)), \
+                 patch("captura.services.pulse_sources", return_value=(None, None)), \
                  patch("captura.services.ffmpeg_path", return_value="/usr/bin/ffmpeg"), \
                  patch("captura.services.x11_grab.can_exclude_windows", return_value=True), \
                  patch("captura.services.subprocess.Popen") as popen:

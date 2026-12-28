@@ -215,7 +215,7 @@
 "Área pequena demais": "Area too small",
 "Selecione uma área de pelo menos 2 × 2 pixels dentro da tela.": "Select an area of at least 2 × 2 pixels inside the screen.",
 "Os trechos já gravados foram mantidos em:": "The segments already recorded were kept in:",
-"Sem acesso a: {itens}. A gravação será só de vídeo.": "No access to: {itens}. The recording will be video only.",
+"Sem acesso a: {itens}. A gravação seguirá sem esse áudio.": "No access to: {itens}. The recording will continue without that audio.",
 "microfone": "microphone",
 "áudio do sistema": "system audio",
 "Não foi possível pausar a gravação": "Could not pause the recording",
@@ -249,5 +249,8 @@
 "Copiada para a área de transferência.": "Copied to the clipboard.",
 "Não foi possível salvar a captura": "Couldn’t save the capture",
 "A captura foi aberta no editor para que você possa salvá-la.": "The capture was opened in the editor so you can save it.",
-"Não foi possível copiar a captura para a área de transferência.": "Could not copy the capture to the clipboard."
+"Não foi possível copiar a captura para a área de transferência.": "Could not copy the capture to the clipboard.",
+"Nenhum microfone disponível": "No microphone available",
+"Áudio do computador indisponível": "Computer audio unavailable",
+"Não foi possível alterar o áudio da gravação.": "Couldn’t change the recording audio."
 }

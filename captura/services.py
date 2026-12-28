@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 import gi
 gi.require_version("Gtk", "3.0")
@@ -349,11 +350,22 @@ def ffmpeg_path():
     return with_x11 or candidates[0]
 
 
+AUDIO_APP = "captura"                                   # nome do app nos fluxos de gravação (mixer do sistema)
+
+
+def _stream_name(kind):
+    return f"{AUDIO_APP}-{kind}"
+
+
 def pulse_sources():
-    """(microfone padrão, monitor do sistema) via pactl; (None, None) se o PulseAudio/PipeWire não responder."""
+    """(microfone padrão, monitor do sistema) via pactl; (None, None) se o PulseAudio/PipeWire não responder.
+
+    Sem microfone utilizável o PipeWire elege o monitor da saída como fonte padrão: isso não é um microfone."""
     mic = mon = None
     try:
         mic = subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True, timeout=3).stdout.strip() or None
+        if mic and mic.endswith(".monitor"):
+            mic = None
         sink = subprocess.run(["pactl", "get-default-sink"], capture_output=True, text=True, timeout=3).stdout.strip()
         if sink:
             mon = sink + ".monitor"
@@ -377,6 +389,27 @@ def missing_audio(mic, system_audio):
     if system_audio and not mon_src:
         out.append("áudio do sistema")
     return out
+
+
+def _source_output(pid, name):
+    """Índice do fluxo de gravação `name` aberto pelo processo `pid`; None se não houver."""
+    try:
+        out = subprocess.run(["pactl", "list", "source-outputs"], capture_output=True, text=True, timeout=3,
+                             env=dict(os.environ, LC_ALL="C")).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for block in out.split("Source Output #")[1:]:
+        if f'application.process.id = "{pid}"' in block and f'media.name = "{name}"' in block:
+            return block.split(None, 1)[0]
+    return None
+
+
+def _move_source_output(index, source):
+    try:
+        return subprocess.run(["pactl", "move-source-output", index, source], capture_output=True,
+                              timeout=3).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def screen_size():
@@ -454,6 +487,10 @@ def _ffmpeg_preexec(parent_pid):
 class Recorder:
     """Grava uma região da tela com ffmpeg (x11grab) + áudio PulseAudio/PipeWire.
 
+    Microfone e áudio do sistema podem ser ligados e desligados durante a gravação (`set_audio`). O ffmpeg mantém
+    uma entrada por fonte com um filtro `volume`, comandado pela entrada padrão. Microfone desligado não é aberto:
+    a entrada dele fica no monitor do sistema, com volume zero, até ser movida para o microfone.
+
     Pausar fecha o trecho atual (se ficou tocável) e continuar abre outro. Ao parar, os trechos são unidos
     (concat, sem recodificar). Nada falha em silêncio: `stop()` devolve False e `failure` traz o motivo;
     `abort()` trata a queda do ffmpeg e devolve os trechos íntegros que sobraram."""
@@ -471,6 +508,10 @@ class Recorder:
         self.paused = False
         self.failure = ""           # motivo da última falha
         self._sources = (None, None)
+        self._audio_ready = False
+        self._slots = ()           # entradas de áudio do ffmpeg em execução: "mic" e/ou "sys"
+        self._had_audio = False    # alguma fonte esteve ligada? senão a faixa muda é removida ao final
+        self._has_track = False
         self.bar_xid = bar_xid or 0
         self.bar_rect = bar_rect
         self.exclude_xids = tuple(x for x in exclude_xids if x)
@@ -492,11 +533,87 @@ class Recorder:
         root, ext = os.path.splitext(self.path)
         return f"{root}.parte{n}{ext}"
 
+    def prepare_audio(self):
+        """Descobre as fontes de áudio (uma vez), antes de iniciar."""
+        if self._audio_ready:
+            return
+        self._audio_ready = True
+        ffmpeg = ffmpeg_path()
+        if ffmpeg and _ffmpeg_has_input(ffmpeg, "pulse"):
+            self._sources = pulse_sources()
+
+    def can_toggle(self, kind):
+        """True se a fonte ("mic" ou "sys") pode ser ligada/desligada durante esta gravação."""
+        mic_src, mon_src = self._sources
+        return bool(mon_src) if kind == "sys" else bool(mic_src and mon_src)
+
+    def audio_on(self, kind):
+        return bool(self.system_audio if kind == "sys" else self.mic)
+
+    def _gain(self, kind):
+        """Mesmos níveis de sempre: uma fonte sozinha em 100 %, as duas juntas em 50 % cada."""
+        if not self.audio_on(kind):
+            return 0
+        other = "mic" if kind == "sys" else "sys"
+        return 0.5 if other in self._slots and self.audio_on(other) else 1
+
+    def set_audio(self, kind, on):
+        """Liga/desliga uma fonte. True se a mudança valeu (gravando ou pausado)."""
+        if not self.can_toggle(kind):
+            return False
+        on = bool(on)
+        if on == self.audio_on(kind):
+            return True
+        attr = "system_audio" if kind == "sys" else "mic"
+        if self.paused or not self.alive():                # vale para o próximo trecho
+            setattr(self, attr, on)
+            return True
+        if kind not in self._slots or self.proc.stdin is None:
+            return False
+        stream = None
+        if kind == "mic":
+            stream = _source_output(self.proc.pid, _stream_name("mic"))
+            if stream is None:
+                return False
+            if on:
+                if not _move_source_output(stream, self._sources[0]):
+                    return False
+                time.sleep(0.1)                            # o que sobrou do monitor no buffer sai ainda mudo
+        setattr(self, attr, on)
+        sent = self._send_gains()
+        if not sent:
+            setattr(self, attr, not on)
+        elif on:
+            self._had_audio = True
+        if kind == "mic" and (not on or not sent):         # primeiro emudece, depois solta o microfone
+            if sent:
+                time.sleep(0.15)
+            _move_source_output(stream, self._sources[1])
+        return sent
+
+    def _send_gains(self):
+        try:
+            for kind in self._slots:
+                self.proc.stdin.write(f"cvolume@{kind} -1 volume {self._gain(kind)}\n".encode())
+            self.proc.stdin.flush()
+            return True
+        except (OSError, ValueError):
+            return False
+
+    def _audio_inputs(self):
+        """[(tipo, fonte)] das entradas do ffmpeg. Desligado e controlável: entra mudo, sem abrir o microfone."""
+        mic_src, mon_src = self._sources
+        out = []
+        if mic_src and (self.mic or mon_src):
+            out.append(("mic", mic_src if self.mic else mon_src))
+        if mon_src:
+            out.append(("sys", mon_src))
+        return out
+
     def start(self):
         if self.region is None:
             raise ValueError("A área selecionada é pequena demais para gravar (mínimo de 2 × 2 px dentro da tela).")
-        if self.mic or self.system_audio:
-            self._sources = pulse_sources()
+        self.prepare_audio()
         self._spawn(self.path)
 
     def _spawn(self, out_path):
@@ -507,29 +624,35 @@ class Recorder:
         clean = self._use_clean_grab()
         self.grab_proc = None
         r_fd = w_fd = None
+        audio = self._audio_inputs()
+        self._slots = tuple(kind for kind, _src in audio)
+        # formato já conhecido: sem a sondagem, o vídeo não perde ~0,6 s no início quando há entradas de áudio
+        fast = ["-probesize", "32", "-analyzeduration", "0"] if audio else []
         if clean:
             r_fd, w_fd = os.pipe()
             os.set_inheritable(r_fd, True)
-            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            # com "pipe:N" o ffmpeg ignora os comandos da entrada padrão, usados para ligar/desligar o áudio
+            video_in = f"/proc/self/fd/{r_fd}" if audio else f"pipe:{r_fd}"
+            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", *fast,
                    "-f", "rawvideo", "-pixel_format", "bgr0", "-video_size", f"{w}x{h}", "-framerate", "30",
-                   "-i", f"pipe:{r_fd}"]
+                   "-i", video_in]
         else:
             display = os.environ.get("DISPLAY", ":0")
-            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "x11grab", "-framerate", "30",
+            cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", *fast, "-f", "x11grab", "-framerate", "30",
                    "-draw_mouse", "1", "-video_size", f"{w}x{h}", "-i", f"{display}+{x},{y}"]
-        use_pulse = (self.mic or self.system_audio) and any(self._sources) and _ffmpeg_has_input(ffmpeg, "pulse")
-        mic_src, mon_src = self._sources if use_pulse else (None, None)
-        n_audio = 0
-        if self.mic and mic_src:
-            cmd += ["-f", "pulse", "-i", mic_src]
-            n_audio += 1
-        if self.system_audio and mon_src:
-            cmd += ["-f", "pulse", "-i", mon_src]
-            n_audio += 1
-        if n_audio == 2:
-            cmd += ["-filter_complex", "[1:a][2:a]amix=inputs=2:duration=longest[a]", "-map", "0:v", "-map", "[a]"]
+        if audio:
+            for kind, source in audio:
+                cmd += ["-f", "pulse", "-name", AUDIO_APP, "-stream_name", _stream_name(kind), "-i", source]
+            chains = [f"[{i}:a]volume@{kind}={self._gain(kind)}[{kind if len(audio) > 1 else 'a'}]"
+                      for i, (kind, _src) in enumerate(audio, 1)]
+            if len(audio) > 1:
+                chains.append("[mic][sys]amix=inputs=2:duration=longest:normalize=0[a]")
+            cmd += ["-filter_complex", ";".join(chains), "-map", "0:v", "-map", "[a]"]
+            self._has_track = True
+            if any(self.audio_on(kind) for kind in self._slots):
+                self._had_audio = True
         cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p"]
-        if n_audio:
+        if audio:
             cmd += ["-c:a", "aac", "-b:a", "160k"]
         try:
             os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -545,8 +668,8 @@ class Recorder:
                                                   preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
                 os.close(w_fd)
                 w_fd = None
-                self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log,
-                                             pass_fds=(r_fd,), preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
+                self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE if audio else subprocess.DEVNULL,
+                                             stdout=self.log, stderr=self.log, pass_fds=(r_fd,), preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
             else:
                 self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=self.log, stderr=self.log,
                                              preexec_fn=functools.partial(_ffmpeg_preexec, os.getpid()))
@@ -656,6 +779,26 @@ class Recorder:
 
     def stop(self):
         """Para e fecha o arquivo. True se o resultado final é tocável; False = falha (motivo em `failure`)."""
+        ok = self._finish()
+        if ok and self._has_track and not self._had_audio:
+            self._strip_audio()
+        return ok
+
+    def _strip_audio(self):
+        """Nenhuma fonte foi ligada: remove a faixa muda, sem recodificar. Se falhar, o arquivo fica como está."""
+        root, ext = os.path.splitext(self.path)
+        tmp = f"{root}.semaudio{ext}"
+        try:
+            r = subprocess.run([ffmpeg_path(), "-y", "-hide_banner", "-loglevel", "error", "-i", self.path,
+                                "-map", "0:v", "-c", "copy", tmp], capture_output=True, timeout=120)
+            if r.returncode == 0 and playable(tmp):
+                os.replace(tmp, self.path)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        finally:
+            _rm(tmp)
+
+    def _finish(self):
         if self.paused:
             return self._merge()
         if self.current is None:                           # nunca foi iniciado
@@ -740,6 +883,9 @@ class Recorder:
             return ""
         try:
             self.log.seek(0)
-            return self.log.read().decode("utf-8", "replace").strip()
+            text = self.log.read().decode("utf-8", "replace")
+            # respostas do ffmpeg aos comandos de volume não são erros
+            return "\n".join(line for line in text.splitlines()
+                             if line and not line.startswith(("Enter command:", "Command reply for "))).strip()
         except Exception:
             return ""

@@ -123,7 +123,7 @@ menu de formas; Esc fecha de imediato; barra de gravação 258×48 (pausar, para
 
 Mudanças de comportamento: pausar/continuar gravação de verdade (trechos unidos com concat), parar a gravação fora da thread da interface,
 janelas do app voltam ao fim da gravação, forma livre no modo vídeo trava o retângulo envolvente, tentativas de grab por overlay.
-Pendente: contagem regressiva 3-2-1 não comparada (o Windows pediu permissão de microfone na VM durante a captura); mic/áudio não alternam durante a gravação.
+Pendente: contagem regressiva 3-2-1 não comparada (o Windows pediu permissão de microfone na VM durante a captura). Mic/áudio alternam durante a gravação desde a 1.3.0 (`tests/test_recorder_audio.py`).
 
 # QA — Animação e comportamento do OCR (Ações de texto)
 
@@ -237,4 +237,4 @@ Sem vazamento em 40 ciclos de overlay/janela (RSS, descritores, threads, widgets
 - **Após a captura** (`shot_after`): notificação (padrão) | abrir no editor | só copiar. A imagem é sempre copiada para a área de transferência.
 - **Cursor de mão** nos links (`captura/cursors.py`).
 - **Gravação de vídeo** (testes `test_video_recorder.py`, `test_video_app.py`): 11 bugs corrigidos (regiões inválidas, pausa curta que apagava a gravação, falha de união silenciosa, ffmpeg morto anunciado como "salvo", janelas do editor que não voltavam após falha, zumbis/órfãos, áudio ausente sem aviso).
-  Em aberto: latência de ~0,5–0,8 s no 1º quadro do ffmpeg; queda do app com kill -9 deixa MP4 sem trailer em ~50% dos casos (solução possível: MP4 fragmentado); pausa bloqueia a UI até 13 s se o ffmpeg demorar; botões de microfone/áudio da barra de gravação não alteram a gravação em curso.
+  Em aberto: latência de ~0,5–0,8 s no 1º quadro do ffmpeg; queda do app com kill -9 deixa MP4 sem trailer em ~50% dos casos (solução possível: MP4 fragmentado); pausa bloqueia a UI até 13 s se o ffmpeg demorar.

@@ -215,7 +215,7 @@
 "Área pequena demais": "区域太小",
 "Selecione uma área de pelo menos 2 × 2 pixels dentro da tela.": "请在屏幕内选择至少 2 × 2 像素的区域。",
 "Os trechos já gravados foram mantidos em:": "已录制的片段保留在：",
-"Sem acesso a: {itens}. A gravação será só de vídeo.": "无法访问：{itens}。录制将仅包含视频。",
+"Sem acesso a: {itens}. A gravação seguirá sem esse áudio.": "无法访问：{itens}。录制将在没有该音频的情况下继续。",
 "microfone": "麦克风",
 "áudio do sistema": "系统音频",
 "Não foi possível pausar a gravação": "无法暂停录制",
@@ -249,5 +249,8 @@
 "Copiada para a área de transferência.": "已复制到剪贴板。",
 "Não foi possível salvar a captura": "无法保存截图",
 "A captura foi aberta no editor para que você possa salvá-la.": "截图已在编辑器中打开，您可以手动保存。",
-"Não foi possível copiar a captura para a área de transferência.": "无法将截图复制到剪贴板。"
+"Não foi possível copiar a captura para a área de transferência.": "无法将截图复制到剪贴板。",
+"Nenhum microfone disponível": "没有可用的麦克风",
+"Áudio do computador indisponível": "电脑音频不可用",
+"Não foi possível alterar o áudio da gravação.": "无法更改录制音频。"
 }

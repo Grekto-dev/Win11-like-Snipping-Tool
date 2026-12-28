@@ -1,18 +1,25 @@
-# Win11-like Snipping Tool for Linux 1.2.4
+# Win11-like Snipping Tool for Linux 1.3.0
 
-## Fixed: exclude the recording bar from screen recordings
+## New: switch microphone and computer audio while recording
 
-- On composited X11 desktops (such as Cinnamon/Muffin, GNOME X11, XFCE and KDE X11), screen recordings whose region overlaps the floating recording bar now re-composite the small area underneath the bar from the underlying window pixmaps (`XShm` + `XComposite` + `XRender` + `XFixes`), keeping the recording bar and its timer visible on screen without appearing in the recorded video.
-- On non-composited X11 sessions, the recording bar automatically moves outside the recorded region whenever space is available on the monitor or on another display.
+- The two audio icons in the recording bar are now buttons. Changes apply immediately, without interrupting the video, and also while paused.
+- A microphone that is switched off is not opened.
+- A choice made during a recording applies to that recording only.
+- If no source was ever switched on, the file has no audio track, as before.
+
+## Fixed
+
+- With no microphone connected, PipeWire reports the speaker monitor as the default source. It is no longer treated as a microphone, so "microphone" can no longer record the computer's audio. The button is disabled instead.
+- Recordings with audio now lose less of the video at the start.
 
 ## Install or update
 
 ```bash
-sudo apt install ./captura_1.2.4_all.deb
+sudo apt install ./captura_1.3.0_all.deb
 ```
 
 Verify the download with:
 
 ```bash
-sha256sum -c captura_1.2.4_all.deb.sha256
+sha256sum -c captura_1.3.0_all.deb.sha256
 ```

@@ -103,22 +103,42 @@ class QrOverlayTests(unittest.TestCase):
         self.assertIsNone(ov.mini._which(60, 20))
 
 
-class RecordingBarIndicatorTests(unittest.TestCase):
+class RecordingBarAudioTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = shared_app()
         theme.apply()
 
-    def test_mic_and_audio_are_status_icons_not_dead_buttons(self):
+    def bar(self, **kw):
         from captura.app import RecordingBar
-        bar = RecordingBar(lambda: None, lambda: None, (100, 100, 200, 150), on_pause=lambda: None)
-        self.addCleanup(bar.destroy)
-        self.assertNotIsInstance(bar.btn_mic, Gtk.Button)
-        self.assertNotIsInstance(bar.btn_audio, Gtk.Button)
-        self.assertTrue(bar.btn_mic.get_tooltip_text())
-        self.assertIsInstance(bar.btn_pause, Gtk.Button)
-        self.assertIsInstance(bar.btn_stop, Gtk.Button)
-        self.assertIsInstance(bar.btn_trash, Gtk.Button)
+        bar = RecordingBar(lambda: None, lambda: None, (100, 100, 200, 150), on_pause=lambda p: True, **kw)
+        self.addCleanup(bar.close_bar)
+        return bar
+
+    def test_mic_and_audio_toggle_and_follow_the_recorder(self):
+        calls = []
+        bar = self.bar(audio=dict(mic=(True, False), sys=(True, True)),
+                       on_audio=lambda kind, on: calls.append((kind, on)) or True)
+        off = bar.btn_mic.get_child().get_pixbuf()
+        bar.btn_mic.clicked()
+        self.assertIsNot(bar.btn_mic.get_child().get_pixbuf(), off)
+        bar.btn_audio.clicked()
+        bar.btn_mic.clicked()
+        self.assertEqual(calls, [("mic", True), ("sys", False), ("mic", False)])
+        self.assertEqual(bar.audio_on, dict(mic=False, sys=False))
+
+    def test_refused_change_keeps_the_icon(self):
+        bar = self.bar(audio=dict(mic=(True, False), sys=(True, True)), on_audio=lambda kind, on: False)
+        icon = bar.btn_mic.get_child().get_pixbuf()
+        bar.btn_mic.clicked()
+        self.assertFalse(bar.audio_on["mic"])
+        self.assertIs(bar.btn_mic.get_child().get_pixbuf(), icon)
+
+    def test_unavailable_source_is_disabled_and_says_why(self):
+        bar = self.bar(audio=dict(mic=(False, False), sys=(True, True)), on_audio=lambda kind, on: True)
+        self.assertFalse(bar.btn_mic.get_sensitive())
+        self.assertIn("microfone", bar.btn_mic.get_tooltip_text().lower())
+        self.assertTrue(bar.btn_audio.get_sensitive())
 
 
 class VisualSearchTests(unittest.TestCase):

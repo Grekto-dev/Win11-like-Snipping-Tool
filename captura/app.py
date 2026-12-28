@@ -87,7 +87,10 @@ class RecordingBar(Gtk.Window):
     W, H = 258, 48
     BOXES = dict(pause=(4, 8, 32, 32), stop=(44, 8, 32, 32), mic=(148, 8, 32, 32), audio=(180, 8, 32, 32), trash=(221, 8, 32, 32))
 
-    def __init__(self, on_stop, on_discard, rect, on_pause=None):
+    AUDIO_ICONS = dict(mic=("mic_off", "mic_on"), sys=("screen_audio_off", "screen_audio"))
+
+    def __init__(self, on_stop, on_discard, rect, on_pause=None, audio=None, on_audio=None):
+        """`audio`: {"mic"|"sys": (pode alternar, ligado)}; sem ele, o estado das preferências, sem clique."""
         super().__init__(type=Gtk.WindowType.POPUP)
         self.elapsed = 0.0
         self.t_run = time.time()
@@ -131,10 +134,17 @@ class RecordingBar(Gtk.Window):
         self.lbl.get_style_context().add_class("ov-time")
         self.lbl.get_style_context().add_class("rec")
         fx.put(self.lbl, 85, 14)
-        mic_on, sys_on = settings["rec_mic"], settings["rec_system_audio"]
-        # microfone e áudio só informam o que foi escolhido antes de iniciar (o FFmpeg não troca de fonte no meio da gravação)
-        self.btn_mic = self._indicator(fx, "mic", "mic_on" if mic_on else "mic_off", "Microfone")
-        self.btn_audio = self._indicator(fx, "audio", "screen_audio" if sys_on else "screen_audio_off", "Áudio do computador")
+        if audio is None:
+            audio = dict(mic=(False, settings["rec_mic"]), sys=(False, settings["rec_system_audio"]))
+        self.audio_on = {}
+        for kind, box, tip, unavailable in (("mic", "mic", "Microfone", "Nenhum microfone disponível"),
+                                            ("sys", "audio", "Áudio do computador", "Áudio do computador indisponível")):
+            enabled, on = audio[kind]
+            self.audio_on[kind] = bool(on)
+            icon = self.AUDIO_ICONS[kind][bool(on)]
+            btn = mk(box, icon, tip if enabled else unavailable, lambda k=kind: self.toggle_audio(k, on_audio))
+            btn.set_sensitive(bool(enabled))
+            setattr(self, "btn_" + box, btn)
         sep = Gtk.Box()
         sep.get_style_context().add_class("ov-sep")
         sep.set_size_request(1, 24)
@@ -177,19 +187,14 @@ class RecordingBar(Gtk.Window):
     def seconds(self):
         return int(self.elapsed + (0 if self.paused else time.time() - self.t_run))
 
-    def _indicator(self, fx, name, icon, tip):
-        """Ícone de estado (sem hover nem clique), na caixa medida do botão correspondente."""
-        x, y, w, h = self.BOXES[name]
-        box = Gtk.EventBox()
-        box.set_visible_window(False)
-        box.set_size_request(w, h)
-        img = icons.image(icon, 20, "#b4b4b4" if icon.endswith("_off") and name == "mic" else self.col)
-        img.set_halign(Gtk.Align.CENTER)
-        img.set_valign(Gtk.Align.CENTER)
-        box.add(img)
-        box.set_tooltip_text(tip)
-        fx.put(box, x, y)
-        return box
+    def toggle_audio(self, kind, on_audio):
+        on = not self.audio_on[kind]
+        if on_audio is None or not on_audio(kind, on):
+            return
+        self.audio_on[kind] = on
+        icon = self.AUDIO_ICONS[kind][on]
+        btn = self.btn_mic if kind == "mic" else self.btn_audio
+        btn.get_child().set_from_pixbuf(icons.pixbuf(icon, 20, "#b4b4b4" if icon == "mic_off" else self.col))
 
     def toggle_pause(self):
         if self.on_pause is not None and not self.on_pause(not self.paused):
@@ -543,10 +548,15 @@ class CapturaApp(Gtk.Application):
         self.recorder = recorder
         missing = services.missing_audio(settings["rec_mic"], settings["rec_system_audio"])
         if missing:
-            services.notify("Gravação de tela", i18n.trf("Sem acesso a: {itens}. A gravação será só de vídeo.", itens=", ".join(i18n.tr(m) for m in missing)), "video-x-generic")
+            services.notify("Gravação de tela", i18n.trf("Sem acesso a: {itens}. A gravação seguirá sem esse áudio.", itens=", ".join(i18n.tr(m) for m in missing)), "video-x-generic")
         region = recorder.region if scale == 1 else tuple(v // scale for v in recorder.region)
         self.rec_outline = OutlineWindow(region)
-        self.rec_bar = RecordingBar(self.stop_recording, lambda: self.stop_recording(discard=True), region, on_pause=self._pause_rec)
+        recorder.prepare_audio()
+        # sem como alternar, o ícone só mostra o que de fato será gravado
+        audio = {kind: (recorder.can_toggle(kind), recorder.audio_on(kind) and label not in missing)
+                 for kind, label in (("mic", "microfone"), ("sys", "áudio do sistema"))}
+        self.rec_bar = RecordingBar(self.stop_recording, lambda: self.stop_recording(discard=True), region,
+                                    on_pause=self._pause_rec, audio=audio, on_audio=self._set_rec_audio)
         self._rec_begin_id = GLib.timeout_add(350, self._begin_rec)
 
     def _excluded_bar_info(self):
@@ -601,6 +611,16 @@ class CapturaApp(Gtk.Application):
             return False
         if ok and not pause and self._rec_check_id == 0:
             self._rec_check_id = GLib.timeout_add(1200, self._check_rec)
+        return ok
+
+    def _set_rec_audio(self, kind, on):
+        """Barra de gravação: liga/desliga microfone ou áudio do computador. Vale só para esta gravação."""
+        r = self.recorder
+        if r is None:
+            return False
+        ok = r.set_audio(kind, on)
+        if not ok:
+            services.notify("Gravação de tela", i18n.tr("Não foi possível alterar o áudio da gravação."), "video-x-generic")
         return ok
 
     def _check_rec(self):

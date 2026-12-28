@@ -215,7 +215,7 @@
 "Área pequena demais",
 "Selecione uma área de pelo menos 2 × 2 pixels dentro da tela.",
 "Os trechos já gravados foram mantidos em:",
-"Sem acesso a: {itens}. A gravação será só de vídeo.",
+"Sem acesso a: {itens}. A gravação seguirá sem esse áudio.",
 "microfone",
 "áudio do sistema",
 "Não foi possível pausar a gravação",
@@ -249,5 +249,8 @@
 "Copiada para a área de transferência.",
 "Não foi possível salvar a captura",
 "A captura foi aberta no editor para que você possa salvá-la.",
-"Não foi possível copiar a captura para a área de transferência."
+"Não foi possível copiar a captura para a área de transferência.",
+"Nenhum microfone disponível",
+"Áudio do computador indisponível",
+"Não foi possível alterar o áudio da gravação."
 ]

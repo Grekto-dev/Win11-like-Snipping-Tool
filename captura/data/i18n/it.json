@@ -215,7 +215,7 @@
 "Área pequena demais": "Area troppo piccola",
 "Selecione uma área de pelo menos 2 × 2 pixels dentro da tela.": "Seleziona un’area di almeno 2 × 2 pixel all’interno dello schermo.",
 "Os trechos já gravados foram mantidos em:": "I segmenti già registrati sono stati conservati in:",
-"Sem acesso a: {itens}. A gravação será só de vídeo.": "Nessun accesso a: {itens}. La registrazione sarà solo video.",
+"Sem acesso a: {itens}. A gravação seguirá sem esse áudio.": "Nessun accesso a: {itens}. La registrazione continuerà senza questo audio.",
 "microfone": "microfono",
 "áudio do sistema": "audio di sistema",
 "Não foi possível pausar a gravação": "Impossibile mettere in pausa la registrazione",
@@ -249,5 +249,8 @@
 "Copiada para a área de transferência.": "Copiata negli appunti.",
 "Não foi possível salvar a captura": "Impossibile salvare lo screenshot",
 "A captura foi aberta no editor para que você possa salvá-la.": "Lo screenshot è stato aperto nell'editor così puoi salvarlo.",
-"Não foi possível copiar a captura para a área de transferência.": "Impossibile copiare la cattura negli appunti."
+"Não foi possível copiar a captura para a área de transferência.": "Impossibile copiare la cattura negli appunti.",
+"Nenhum microfone disponível": "Nessun microfono disponibile",
+"Áudio do computador indisponível": "Audio del computer non disponibile",
+"Não foi possível alterar o áudio da gravação.": "Impossibile modificare l’audio della registrazione."
 }

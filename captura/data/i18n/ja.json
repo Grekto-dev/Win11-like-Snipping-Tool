@@ -215,7 +215,7 @@
 "Área pequena demais": "領域が小さすぎます",
 "Selecione uma área de pelo menos 2 × 2 pixels dentro da tela.": "画面内で 2 × 2 ピクセル以上の領域を選択してください。",
 "Os trechos já gravados foram mantidos em:": "録画済みのセグメントは次の場所に保存されています:",
-"Sem acesso a: {itens}. A gravação será só de vídeo.": "{itens} にアクセスできません。録画はビデオのみになります。",
+"Sem acesso a: {itens}. A gravação seguirá sem esse áudio.": "アクセスできません: {itens}。この音声なしで録画を続けます。",
 "microfone": "マイク",
 "áudio do sistema": "システム オーディオ",
 "Não foi possível pausar a gravação": "録画を一時停止できませんでした",
@@ -249,5 +249,8 @@
 "Copiada para a área de transferência.": "クリップボードにコピーしました。",
 "Não foi possível salvar a captura": "キャプチャを保存できませんでした",
 "A captura foi aberta no editor para que você possa salvá-la.": "キャプチャをエディターで開きました。手動で保存できます。",
-"Não foi possível copiar a captura para a área de transferência.": "キャプチャをクリップボードにコピーできませんでした。"
+"Não foi possível copiar a captura para a área de transferência.": "キャプチャをクリップボードにコピーできませんでした。",
+"Nenhum microfone disponível": "使用できるマイクがありません",
+"Áudio do computador indisponível": "コンピューターの音声は使用できません",
+"Não foi possível alterar o áudio da gravação.": "録画の音声を変更できませんでした。"
 }
